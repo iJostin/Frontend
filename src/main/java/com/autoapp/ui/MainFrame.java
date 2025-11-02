@@ -1,34 +1,33 @@
 package com.autoapp.ui;
 
-import com.autoapp.client.CarClient;
+import com.autoapp.client.CarClientJSON;
 import com.autoapp.model.Car;
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
-import java.awt.event.ActionEvent;
-import java.awt.event.ActionListener;
 import java.util.List;
 
+/**
+ * Ventana principal de la aplicación que muestra la lista de automóviles
+ * y proporciona opciones para gestionar autos y mantenimientos
+ */
 public class MainFrame extends JFrame {
-    private CarClient client;
-    private String currentUser;
+    private CarClientJSON client;
     private JTable carsTable;
     private DefaultTableModel tableModel;
 
-    public MainFrame(CarClient client, String username) {
+    public MainFrame(CarClientJSON client) {
         this.client = client;
-        this.currentUser = username;
         initializeUI();
         loadCars();
     }
 
     private void initializeUI() {
-        setTitle("Sistema de Automóviles - Usuario: " + currentUser);
+        setTitle("Sistema de Automóviles - Usuario: " + client.getCurrentUser());
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setSize(800, 600);
         setLocationRelativeTo(null);
 
-        // Panel principal
         JPanel mainPanel = new JPanel(new BorderLayout());
 
         // Tabla de autos
@@ -40,6 +39,8 @@ public class MainFrame extends JFrame {
             }
         };
         carsTable = new JTable(tableModel);
+        carsTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+
         JScrollPane scrollPane = new JScrollPane(carsTable);
         mainPanel.add(scrollPane, BorderLayout.CENTER);
 
@@ -50,16 +51,16 @@ public class MainFrame extends JFrame {
         refreshButton.addActionListener(e -> loadCars());
 
         JButton addButton = new JButton("Agregar Auto");
-        addButton.addActionListener(new AddCarListener());
+        addButton.addActionListener(e -> handleAddCar());
 
         JButton editButton = new JButton("Editar Auto");
-        editButton.addActionListener(new EditCarListener());
+        editButton.addActionListener(e -> handleEditCar());
 
         JButton deleteButton = new JButton("Eliminar Auto");
-        deleteButton.addActionListener(new DeleteCarListener());
+        deleteButton.addActionListener(e -> handleDeleteCar());
 
         JButton maintenanceButton = new JButton("Agregar Mantenimiento");
-        maintenanceButton.addActionListener(new AddMaintenanceListener());
+        maintenanceButton.addActionListener(e -> handleAddMaintenance());
 
         JButton logoutButton = new JButton("Cerrar Sesión");
         logoutButton.addActionListener(e -> {
@@ -76,104 +77,124 @@ public class MainFrame extends JFrame {
         buttonPanel.add(logoutButton);
 
         mainPanel.add(buttonPanel, BorderLayout.SOUTH);
-
         add(mainPanel);
     }
 
+    /**
+     * Carga la lista de autos desde el servidor
+     */
     private void loadCars() {
-        Object result = client.getCars();
-        if (result instanceof String && ((String) result).startsWith("ERROR")) {
-            JOptionPane.showMessageDialog(this, result, "Error", JOptionPane.ERROR_MESSAGE);
+        try {
+            List<Car> cars = client.getCars();
+            tableModel.setRowCount(0);
+
+            for (Car car : cars) {
+                tableModel.addRow(new Object[]{
+                        car.getId(),
+                        car.getBrand(),
+                        car.getModel(),
+                        car.getYear(),
+                        car.getOwner()
+                });
+            }
+        } catch (Exception e) {
+            JOptionPane.showMessageDialog(this,
+                    "Error cargando los autos: " + e.getMessage(),
+                    "Error", JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    /**
+     * Maneja el evento de agregar un nuevo auto
+     */
+    private void handleAddCar() {
+        CarDialog dialog = new CarDialog(this, client, null);
+        dialog.setVisible(true);
+        if (dialog.isSuccess()) {
+            loadCars();
+        }
+    }
+
+    /**
+     * Maneja el evento de editar un auto existente
+     */
+    private void handleEditCar() {
+        int selectedRow = carsTable.getSelectedRow();
+        if (selectedRow == -1) {
+            JOptionPane.showMessageDialog(this,
+                    "Seleccione un auto para editar",
+                    "Aviso", JOptionPane.WARNING_MESSAGE);
             return;
         }
 
-        tableModel.setRowCount(0);
-        List<Car> cars = (List<Car>) result;
-        for (Car car : cars) {
-            tableModel.addRow(new Object[]{
-                    car.getId(),
-                    car.getBrand(),
-                    car.getModel(),
-                    car.getYear(),
-                    car.getOwner()
-            });
+        int carId = (Integer) tableModel.getValueAt(selectedRow, 0);
+        String brand = (String) tableModel.getValueAt(selectedRow, 1);
+        String model = (String) tableModel.getValueAt(selectedRow, 2);
+        int year = (Integer) tableModel.getValueAt(selectedRow, 3);
+
+        Car car = new Car(carId, brand, model, year, client.getCurrentUser());
+        CarDialog dialog = new CarDialog(this, client, car);
+        dialog.setVisible(true);
+        if (dialog.isSuccess()) {
+            loadCars();
         }
     }
 
-    private class AddCarListener implements ActionListener {
-        @Override
-        public void actionPerformed(ActionEvent e) {
-            CarDialog dialog = new CarDialog(MainFrame.this, client, null);
-            dialog.setVisible(true);
-            if (dialog.isSuccess()) {
+    /**
+     * Maneja el evento de eliminar un auto
+     */
+    private void handleDeleteCar() {
+        int selectedRow = carsTable.getSelectedRow();
+        if (selectedRow == -1) {
+            JOptionPane.showMessageDialog(this,
+                    "Seleccione un auto para eliminar",
+                    "Aviso", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+
+        int carId = (Integer) tableModel.getValueAt(selectedRow, 0);
+        String brand = (String) tableModel.getValueAt(selectedRow, 1);
+        String model = (String) tableModel.getValueAt(selectedRow, 2);
+
+        int confirm = JOptionPane.showConfirmDialog(this,
+                "¿Está seguro de eliminar el auto " + brand + " " + model + "?",
+                "Confirmar Eliminación",
+                JOptionPane.YES_NO_OPTION,
+                JOptionPane.WARNING_MESSAGE);
+
+        if (confirm == JOptionPane.YES_OPTION) {
+            if (client.deleteCar(carId)) {
+                JOptionPane.showMessageDialog(this,
+                        "Auto eliminado exitosamente",
+                        "Éxito", JOptionPane.INFORMATION_MESSAGE);
                 loadCars();
+            } else {
+                JOptionPane.showMessageDialog(this,
+                        "Error eliminando el auto. Intente nuevamente.",
+                        "Error", JOptionPane.ERROR_MESSAGE);
             }
         }
     }
 
-    private class EditCarListener implements ActionListener {
-        @Override
-        public void actionPerformed(ActionEvent e) {
-            int selectedRow = carsTable.getSelectedRow();
-            if (selectedRow == -1) {
-                JOptionPane.showMessageDialog(MainFrame.this,
-                        "Seleccione un auto para editar", "Error", JOptionPane.WARNING_MESSAGE);
-                return;
-            }
-
-            int carId = (Integer) tableModel.getValueAt(selectedRow, 0);
-            String brand = (String) tableModel.getValueAt(selectedRow, 1);
-            String model = (String) tableModel.getValueAt(selectedRow, 2);
-            int year = (Integer) tableModel.getValueAt(selectedRow, 3);
-
-            Car car = new Car(carId, brand, model, year, currentUser);
-            CarDialog dialog = new CarDialog(MainFrame.this, client, car);
-            dialog.setVisible(true);
-            if (dialog.isSuccess()) {
-                loadCars();
-            }
+    /**
+     * Maneja el evento de agregar un mantenimiento a un auto
+     */
+    private void handleAddMaintenance() {
+        int selectedRow = carsTable.getSelectedRow();
+        if (selectedRow == -1) {
+            JOptionPane.showMessageDialog(this,
+                    "Seleccione un auto para agregar mantenimiento",
+                    "Aviso", JOptionPane.WARNING_MESSAGE);
+            return;
         }
-    }
 
-    private class DeleteCarListener implements ActionListener {
-        @Override
-        public void actionPerformed(ActionEvent e) {
-            int selectedRow = carsTable.getSelectedRow();
-            if (selectedRow == -1) {
-                JOptionPane.showMessageDialog(MainFrame.this,
-                        "Seleccione un auto para eliminar", "Error", JOptionPane.WARNING_MESSAGE);
-                return;
-            }
+        int carId = (Integer) tableModel.getValueAt(selectedRow, 0);
+        String brand = (String) tableModel.getValueAt(selectedRow, 1);
+        String model = (String) tableModel.getValueAt(selectedRow, 2);
 
-            int carId = (Integer) tableModel.getValueAt(selectedRow, 0);
-            int confirm = JOptionPane.showConfirmDialog(MainFrame.this,
-                    "¿Está seguro de eliminar este auto?", "Confirmar", JOptionPane.YES_NO_OPTION);
+        MaintenanceDialog dialog = new MaintenanceDialog(this, client, carId);
+        dialog.setTitle("Mantenimiento para " + brand + " " + model);
+        dialog.setVisible(true);
 
-            if (confirm == JOptionPane.YES_OPTION) {
-                String result = client.deleteCar(carId);
-                if (result.equals("SUCCESS")) {
-                    JOptionPane.showMessageDialog(MainFrame.this, "Auto eliminado exitosamente");
-                    loadCars();
-                } else {
-                    JOptionPane.showMessageDialog(MainFrame.this, result, "Error", JOptionPane.ERROR_MESSAGE);
-                }
-            }
-        }
-    }
-
-    private class AddMaintenanceListener implements ActionListener {
-        @Override
-        public void actionPerformed(ActionEvent e) {
-            int selectedRow = carsTable.getSelectedRow();
-            if (selectedRow == -1) {
-                JOptionPane.showMessageDialog(MainFrame.this,
-                        "Seleccione un auto para agregar mantenimiento", "Error", JOptionPane.WARNING_MESSAGE);
-                return;
-            }
-
-            int carId = (Integer) tableModel.getValueAt(selectedRow, 0);
-            MaintenanceDialog dialog = new MaintenanceDialog(MainFrame.this, client, carId);
-            dialog.setVisible(true);
-        }
     }
 }

@@ -1,6 +1,7 @@
 package com.autoapp.ui;
 
-import com.autoapp.client.CarClient;
+import com.autoapp.client.CarClientJSON;
+
 import javax.swing.*;
 import java.awt.*;
 import java.awt.event.ActionEvent;
@@ -8,14 +9,14 @@ import java.awt.event.ActionListener;
 import java.util.Date;
 
 public class MaintenanceDialog extends JDialog {
-    private CarClient client;
+    private CarClientJSON client;
     private int carId;
 
     private JTextArea descriptionArea;
     private JSpinner dateSpinner;
     private JComboBox<String> typeComboBox;
 
-    public MaintenanceDialog(JFrame parent, CarClient client, int carId) {
+    public MaintenanceDialog(JFrame parent, CarClientJSON client, int carId) {
         super(parent, "Agregar Mantenimiento", true);
         this.client = client;
         this.carId = carId;
@@ -80,7 +81,7 @@ public class MaintenanceDialog extends JDialog {
                 return;
             }
 
-            String result = client.addMaintenance(carId, description, date, type);
+            String result = String.valueOf(client.addMaintenance(carId, description, date, type));
             if (result.equals("SUCCESS")) {
                 JOptionPane.showMessageDialog(MaintenanceDialog.this, "Mantenimiento agregado exitosamente");
                 dispose();
