@@ -1,6 +1,6 @@
 package com.autoapp.ui;
 
-import com.autoapp.client.CarClient;
+import com.autoapp.client.CarClientJSON;
 import com.autoapp.model.Car;
 import javax.swing.*;
 import java.awt.*;
@@ -8,7 +8,7 @@ import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 
 public class CarDialog extends JDialog {
-    private CarClient client;
+    private CarClientJSON client;
     private Car car;
     private boolean success = false;
 
@@ -16,7 +16,7 @@ public class CarDialog extends JDialog {
     private JTextField modelField;
     private JSpinner yearSpinner;
 
-    public CarDialog(JFrame parent, CarClient client, Car car) {
+    public CarDialog(JFrame parent, CarClientJSON client, Car car) {
         super(parent, car == null ? "Agregar Auto" : "Editar Auto", true);
         this.client = client;
         this.car = car;
@@ -81,10 +81,10 @@ public class CarDialog extends JDialog {
             String result;
             if (car == null) {
                 // Agregar nuevo auto
-                result = client.addCar(brand, model, year);
+                result = String.valueOf(client.addCar(brand, model, year));
             } else {
                 // Editar auto existente
-                result = client.updateCar(car.getId(), brand, model, year);
+                result = String.valueOf(client.updateCar(car.getId(), brand, model, year));
             }
 
             if (result.startsWith("SUCCESS")) {
